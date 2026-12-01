@@ -165,7 +165,10 @@ func readEntry(b []byte, off int) (Entry, int, error) {
 			return Entry{}, 0, fmt.Errorf("unterminated long path")
 		}
 		e.Path = string(b[p : p+z])
-		p += z + 1 + padLen(z)
+		// The NUL terminator is part of the padding, not an extra byte:
+		// entry size is 62 + len rounded up to a multiple of 8, and
+		// padLen already accounts for at least one NUL.
+		p += z + padLen(z)
 	} else {
 		end := p + nameLen + padLen(nameLen)
 		if end > len(b) {

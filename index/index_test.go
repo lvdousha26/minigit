@@ -188,3 +188,31 @@ func TestUpsertAndDelete(t *testing.T) {
 		t.Fatal("Delete left an entry behind")
 	}
 }
+
+func TestLongPathRoundTrip(t *testing.T) {
+	// A name of CE_NAMEMASK (0x0fff) bytes is stored with the "long name"
+	// form: the length field saturates and the reader finds the NUL instead.
+	// The NUL belongs to the 8-byte padding, so the next entry starts at
+	// 62+len rounded up to a multiple of 8 - adding one more byte here makes
+	// the index unreadable, even when minigit wrote it itself.
+	long := strings.Repeat("a", 0x0fff)
+	ix := New()
+	ix.Upsert(sampleEntry("tail.txt"))
+	ix.Upsert(Entry{Mode: ModeFile, OID: strings.Repeat("1", 40), Path: long})
+
+	path := filepath.Join(t.TempDir(), "index")
+	if err := ix.Write(path); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	got, err := Read(path)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if len(got.Entries) != 2 {
+		t.Fatalf("got %d entries, want 2", len(got.Entries))
+	}
+	if got.Entries[0].Path != long || got.Entries[1].Path != "tail.txt" {
+		t.Fatalf("paths after the long entry are wrong: %q, %q",
+			got.Entries[0].Path, got.Entries[1].Path)
+	}
+}
