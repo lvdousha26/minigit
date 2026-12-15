@@ -36,20 +36,23 @@ func cmdAdd(args []string, _ io.Writer) error {
 		}
 		abs := filepath.Join(r.WorkTree, filepath.FromSlash(rel))
 		fi, err := os.Stat(abs)
-		if os.IsNotExist(err) {
-			// "minigit add deleted.txt" stages the removal, like git add -u.
-			out := ix.Entries[:0]
-			for _, e := range ix.Entries {
-				if e.Path == rel || (rel != "" && strings.HasPrefix(e.Path, rel+"/")) {
-					continue
-				}
-				out = append(out, e)
-			}
-			ix.Entries = out
-			continue
-		}
-		if err != nil {
+		if err != nil && !os.IsNotExist(err) {
 			return err
+		}
+		// Rebuild only the requested subtree, so deleted paths disappear
+		// even when adding a directory. A new child also replaces any
+		// former file at an ancestor path.
+		out := ix.Entries[:0]
+		for _, e := range ix.Entries {
+			if rel == "" || e.Path == rel || strings.HasPrefix(e.Path, rel+"/") ||
+				(err == nil && strings.HasPrefix(rel, e.Path+"/")) {
+				continue
+			}
+			out = append(out, e)
+		}
+		ix.Entries = out
+		if os.IsNotExist(err) {
+			continue
 		}
 		if !fi.IsDir() {
 			if err := addFile(r, ix, rel, abs, fi); err != nil {

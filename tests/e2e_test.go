@@ -217,6 +217,48 @@ func TestTwoCommitsAndStatusTransitions(t *testing.T) {
 	}
 }
 
+func TestAddDirectoryStagesOnlyItsDeletions(t *testing.T) {
+	h := newHarness(t)
+	h.mg("init")
+	paths := []string{"src/gone.txt", "src-other/gone.txt"}
+	for _, p := range paths {
+		h.write(p, "old\n")
+	}
+	h.mg("add", ".")
+	h.mg("commit", "-m", "initial")
+	for _, p := range paths {
+		if err := os.Remove(filepath.Join(h.dir, p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.mg("add", "src")
+	if got := h.git("ls-files"); got != "src-other/gone.txt" {
+		t.Fatalf("index after add src: %q", got)
+	}
+	h.mg("add", ".")
+	if got := h.git("ls-files"); got != "" {
+		t.Fatalf("index after add .: %q", got)
+	}
+}
+
+func TestAddReplacesFileAndDirectory(t *testing.T) {
+	h := newHarness(t)
+	h.mg("init")
+	h.write("item", "file\n")
+	h.mg("add", "item")
+	for _, path := range []string{"item/child", "item"} {
+		if err := os.RemoveAll(filepath.Join(h.dir, "item")); err != nil {
+			t.Fatal(err)
+		}
+		h.write(path, "replacement\n")
+		h.mg("add", path)
+		if got := h.git("ls-files"); got != path {
+			t.Fatalf("index after add %s: %q", path, got)
+		}
+		h.mg("write-tree")
+	}
+}
+
 func TestContentAddressingAndAbbreviatedIDs(t *testing.T) {
 	h := newHarness(t)
 	h.mg("init")
